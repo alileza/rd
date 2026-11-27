@@ -1,8 +1,8 @@
 // Package extractor resolves a social media post URL into a direct media URL.
 //
 // Each site lives in its own file and registers itself via register() in an
-// init function. Adding a new site (Instagram, YouTube Shorts, ...) means adding
-// one file that implements Extractor.
+// init function. Adding a new site (Instagram, ...) means adding one file that
+// implements Extractor.
 package extractor
 
 import (
@@ -20,21 +20,30 @@ import (
 // login-walled page to unknown clients.
 const UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
-// Media is a single downloadable file.
+// Media is a downloadable video.
 type Media struct {
-	Site    string
-	ID      string
-	Title   string
+	Site  string
+	ID    string
+	Title string
+	// URL is a single file with both video and audio, in format Ext.
 	URL     string
 	Ext     string
 	Quality string
-	// Headers to send when downloading URL (e.g. Referer).
+	// VideoURL and AudioURL are separate video-only and audio-only MP4 streams.
+	// VideoURL is set, always together with AudioURL, when it beats the quality
+	// of URL; muxing the two needs ffmpeg, and URL is the fallback without it.
+	// AudioURL alone is set when the site has an audio stream, which is all an
+	// audio-only download needs. Either URL or VideoURL is set.
+	VideoURL     string
+	VideoQuality string
+	AudioURL     string
+	// Headers to send when downloading any of the URLs (e.g. Referer).
 	Headers map[string]string
 }
 
-// Filename is the default local file name for the media.
-func (m *Media) Filename() string {
-	return fmt.Sprintf("%s-%s.%s", m.Site, m.ID, m.Ext)
+// Filename is the default local file name for the media saved as ext.
+func (m *Media) Filename(ext string) string {
+	return fmt.Sprintf("%s-%s.%s", m.Site, m.ID, ext)
 }
 
 type Extractor interface {

@@ -4,6 +4,7 @@ Download reels and shorts to your machine from a share link.
 
 ```sh
 rd https://www.facebook.com/share/r/<code>/
+rd https://youtube.com/shorts/<id>
 ```
 
 ## Install
@@ -33,19 +34,27 @@ go install github.com/alileza/rd/cmd/rd@latest
 rd <url>                  # save to the current directory as <site>-<id>.mp4
 rd -o ~/Downloads <url>   # save into a directory
 rd -o clip.mp4 <url>      # save to a specific file
-rd -url <url>             # print the direct media URL without downloading
+rd -audio <url>           # save only the audio, as <site>-<id>.mp3
+rd -o song.mp3 <url>      # save only the audio, as MP3
+rd -o song.m4a <url>      # save only the audio, as AAC without re-encoding
+rd -url <url>             # print the direct media URL(s) without downloading
 rd -version
 ```
+
+Audio-only downloads need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re-encoded at VBR quality 2 (about 190 kbps); M4A keeps the original AAC audio as is.
 
 ## Supported sites
 
 | Site      | Links                                                                 |
 | --------- | --------------------------------------------------------------------- |
 | Facebook  | `facebook.com/share/r/…`, `/reel/…`, `/videos/…`, `watch?v=…`, `fb.watch/…` |
+| YouTube   | `youtube.com/shorts/…`, `watch?v=…`, `/live/…`, `/embed/…`, `youtu.be/…` |
 
 Only public posts work. Facebook serves the best progressive MP4 it offers to logged-out users, usually 720p.
 
-Instagram and YouTube Shorts are next.
+YouTube only serves 360p as a single file; higher qualities come as separate video and audio streams. With [ffmpeg](https://ffmpeg.org) on your `PATH`, rd downloads the best H.264 video (up to 1080p) and AAC audio and merges them without re-encoding. Without it, you get the 360p file. Age-restricted and members-only videos don't work. With ffmpeg, `-url` prints two lines: the video stream, then the audio stream.
+
+Instagram is next.
 
 ## Adding a site
 
