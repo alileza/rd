@@ -1,6 +1,6 @@
 # rd
 
-Download reels and shorts to your machine from a share link.
+Download reels, shorts and videos from Facebook, YouTube, TikTok and X with a share link.
 
 ```sh
 rd https://www.facebook.com/share/r/<code>/
@@ -49,12 +49,18 @@ Audio-only downloads need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re
 | --------- | --------------------------------------------------------------------- |
 | Facebook  | `facebook.com/share/r/…`, `/reel/…`, `/videos/…`, `watch?v=…`, `fb.watch/…` |
 | YouTube   | `youtube.com/shorts/…`, `watch?v=…`, `/live/…`, `/embed/…`, `youtu.be/…` |
+| TikTok    | `tiktok.com/@user/video/…`, `vm.tiktok.com/…`, `vt.tiktok.com/…`      |
+| X         | `x.com/<user>/status/…`, `twitter.com/<user>/status/…`                 |
 
 Only public posts work. Facebook serves the best progressive MP4 it offers to logged-out users, usually 720p.
 
 YouTube only serves 360p as a single file; higher qualities come as separate video and audio streams. With [ffmpeg](https://ffmpeg.org) on your `PATH`, rd downloads the best H.264 video (up to 1080p) and AAC audio and merges them without re-encoding. Without it, you get the 360p file. Some videos only let rd download the first part of their separate streams (YouTube wants a PO token that rd can't make); for those you also get 360p, and audio comes from that file at the same quality. Age-restricted and members-only videos don't work. With ffmpeg, `-url` prints two lines: the video stream, then the audio stream.
 
-Instagram is next.
+On TikTok, rd picks the highest-bitrate H.264 version of the video. Photo slideshows aren't supported.
+
+On X, rd saves the first video or GIF in the post (or in the post it quotes) at the highest bitrate offered, up to 1080p. Age-restricted and protected posts don't work.
+
+Instagram doesn't serve posts to logged-out clients anymore, so it needs cookies from a logged-in browser session and isn't supported yet.
 
 ## Adding a site
 
