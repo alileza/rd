@@ -61,6 +61,8 @@ type ytFormat struct {
 	Width        int    `json:"width"`
 	Height       int    `json:"height"`
 	QualityLabel string `json:"qualityLabel"`
+	// Unset on some progressive formats.
+	ContentLength int64 `json:"contentLength,string"`
 	// Dynamic-range-compressed audio, an alternative to the normal track.
 	IsDrc bool `json:"isDrc"`
 	// Set on videos with several audio languages.
@@ -94,13 +96,43 @@ func (youtube) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Media,
 	if prog != nil {
 		m.URL, m.Quality = prog.URL, ytQuality(prog)
 	}
-	if audio != nil {
+
+	// Some videos serve only the first part of their separate streams to
+	// clients without a PO token, which rd can't make, and answer 403 after
+	// that. Their progressive stream still downloads in full, so fall back to
+	// it when the end of a separate stream is out of reach.
+	if audio != nil && ytReachesEnd(ctx, c, audio) {
 		m.AudioURL = audio.URL
-		if video != nil && (prog == nil || ytRes(video) > ytRes(prog)) {
+		if video != nil && (prog == nil || ytRes(video) > ytRes(prog)) && ytReachesEnd(ctx, c, video) {
 			m.VideoURL, m.VideoQuality = video.URL, ytQuality(video)
 		}
 	}
+	if m.URL == "" && m.VideoURL == "" {
+		return nil, errors.New("YouTube only serves this video to signed-in or browser clients")
+	}
+	if video != nil && prog != nil && ytRes(video) > ytRes(prog) && m.VideoURL == "" {
+		m.Note = fmt.Sprintf("YouTube cuts off this video's %s stream for rd, so it's %s", ytQuality(video), m.Quality)
+	}
 	return m, nil
+}
+
+// ytReachesEnd reports whether the last byte of f can be downloaded.
+func ytReachesEnd(ctx context.Context, c *http.Client, f *ytFormat) bool {
+	if f.ContentLength <= 0 {
+		return true // can't tell; let the download find out
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.URL, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("User-Agent", UserAgent)
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", f.ContentLength-1, f.ContentLength-1))
+	resp, err := c.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == http.StatusPartialContent
 }
 
 func ytVideoID(u *url.URL) string {

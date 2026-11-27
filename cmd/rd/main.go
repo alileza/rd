@@ -129,6 +129,9 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 	} else {
 		fmt.Fprintf(os.Stderr, "%s %s (%s)\n", m.Site, m.ID, quality)
 	}
+	if m.Note != "" && !audio {
+		fmt.Fprintf(os.Stderr, "  %s\n", m.Note)
+	}
 	if !audio && m.VideoURL != "" && !split {
 		fmt.Fprintf(os.Stderr, "  install ffmpeg to get %s instead\n", m.VideoQuality)
 	}

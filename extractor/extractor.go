@@ -39,6 +39,9 @@ type Media struct {
 	AudioURL     string
 	// Headers to send when downloading any of the URLs (e.g. Referer).
 	Headers map[string]string
+	// Note, if set, tells the user why the video is in a lower quality than
+	// they might expect.
+	Note string
 }
 
 // Filename is the default local file name for the media saved as ext.
