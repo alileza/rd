@@ -1,6 +1,6 @@
 # rd
 
-Download reels, shorts and videos from Facebook, YouTube, TikTok and X with a share link.
+Download reels, shorts and videos from Facebook, Instagram, YouTube, TikTok and X with a share link.
 
 ```sh
 rd https://www.facebook.com/share/r/<code>/
@@ -51,6 +51,7 @@ Audio-only downloads need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re
 | YouTube   | `youtube.com/shorts/…`, `watch?v=…`, `/live/…`, `/embed/…`, `youtu.be/…` |
 | TikTok    | `tiktok.com/@user/video/…`, `vm.tiktok.com/…`, `vt.tiktok.com/…`      |
 | X         | `x.com/<user>/status/…`, `twitter.com/<user>/status/…`                 |
+| Instagram | `instagram.com/reel/…`, `/p/…`, `/<user>/reel/…`, `/share/…`           |
 
 Only public posts work. Facebook serves the best progressive MP4 it offers to logged-out users, usually 720p.
 
@@ -60,7 +61,7 @@ On TikTok, rd picks the highest-bitrate H.264 version of the video. Photo slides
 
 On X, rd saves the first video or GIF in the post (or in the post it quotes) at the highest bitrate offered, up to 1080p. Age-restricted and protected posts don't work.
 
-Instagram doesn't serve posts to logged-out clients anymore, so it needs cookies from a logged-in browser session and isn't supported yet.
+On Instagram, rd saves the progressive H.264 version of a public reel or video post (usually 720p), or the first video in a carousel. Instagram also offers 1080p, but only as VP9, which many players can't handle. Private posts don't work, and Instagram may ask for a login if you download a lot in a short time.
 
 ## Adding a site
 

@@ -1,8 +1,8 @@
 // Package extractor resolves a social media post URL into a direct media URL.
 //
 // Each site lives in its own file and registers itself via register() in an
-// init function. Adding a new site (Instagram, ...) means adding one file that
-// implements Extractor.
+// init function. Adding a new site means adding one file that implements
+// Extractor.
 package extractor
 
 import (
