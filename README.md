@@ -41,7 +41,7 @@ rd -url <url>             # print the direct media URL(s) without downloading
 rd -version
 ```
 
-Audio-only downloads need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re-encoded at VBR quality 2 (about 190 kbps); M4A keeps the original AAC audio as is.
+Audio-only downloads work on every supported site and need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re-encoded at VBR quality 2 (about 190 kbps); M4A keeps the original AAC audio as is. Videos without sound (some Instagram posts, GIFs on X) stop with "has no audio track" instead of writing an empty file.
 
 ## Supported sites
 
@@ -55,7 +55,7 @@ Audio-only downloads need [ffmpeg](https://ffmpeg.org) on your `PATH`. MP3 is re
 
 Only public posts work. Facebook serves the best progressive MP4 it offers to logged-out users, usually 720p.
 
-YouTube only serves 360p as a single file; higher qualities come as separate video and audio streams. With [ffmpeg](https://ffmpeg.org) on your `PATH`, rd downloads the best H.264 video (up to 1080p) and AAC audio and merges them without re-encoding. Without it, you get the 360p file. Some videos only let rd download the first part of their separate streams (YouTube wants a PO token that rd can't make); for those you also get 360p, and audio comes from that file at the same quality. Age-restricted and members-only videos don't work. With ffmpeg, `-url` prints two lines: the video stream, then the audio stream.
+Both regular YouTube videos and Shorts work, from any of the link forms above. YouTube only serves 360p as a single file; higher qualities come as separate video and audio streams. With [ffmpeg](https://ffmpeg.org) on your `PATH`, rd downloads the best H.264 video (up to 1080p) and AAC audio and merges them without re-encoding. Without it, you get the 360p file. Some videos only let rd download the first part of their separate streams (YouTube wants a PO token that rd can't make); for those you also get 360p, and audio comes from that file at the same quality. Age-restricted and members-only videos don't work. With ffmpeg, `-url` prints two lines: the video stream, then the audio stream.
 
 On TikTok, rd picks the highest-bitrate H.264 version of the video. Photo slideshows aren't supported.
 

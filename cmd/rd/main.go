@@ -1,4 +1,5 @@
-// rd downloads a reel/short from a share URL into the current directory.
+// rd downloads a video, reel or short from a share URL into the current
+// directory, or just its audio with -audio.
 //
 //	rd https://www.facebook.com/share/r/<code>/
 //	rd -o ~/Downloads https://www.youtube.com/shorts/<id>
@@ -89,6 +90,10 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 		return fmt.Errorf("%s: %w", ex.Name(), err)
 	}
 
+	if audio && m.NoAudio && !printURL {
+		return fmt.Errorf("this %s video has no audio track", m.Site)
+	}
+
 	// For video, prefer the split streams when ffmpeg can mux them, else the
 	// single file.
 	split := !audio && m.VideoURL != "" && (ffmpeg != "" || m.URL == "")
@@ -163,6 +168,8 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 
 type input struct{ label, url string }
 
+var errNoAudio = errors.New("this video has no audio track")
+
 // convert downloads inputs next to dest, then has ffmpeg write dest from them
 // with args placed between the inputs and the output.
 func convert(ctx context.Context, ffmpeg string, headers map[string]string, dest string, inputs []input, args ...string) error {
@@ -177,10 +184,16 @@ func convert(ctx context.Context, ffmpeg string, headers map[string]string, dest
 	}
 
 	part := dest + ".part"
+	var stderr strings.Builder
 	cmd := exec.CommandContext(ctx, ffmpeg, append(append(ffargs, args...), part)...)
-	cmd.Stderr = os.Stderr
+	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		os.Remove(part)
+		// "-map 0:a:0" matches nothing when the input has no audio stream.
+		if strings.Contains(stderr.String(), "matches no streams") {
+			return errNoAudio
+		}
+		os.Stderr.WriteString(stderr.String())
 		return fmt.Errorf("ffmpeg: %w", err)
 	}
 	return os.Rename(part, dest)

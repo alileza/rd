@@ -36,6 +36,8 @@ var fbURLKeys = []struct{ key, quality string }{
 var (
 	fbPathID = regexp.MustCompile(`/(?:reel|videos|watch/live)/(?:[^/]+/)?(\d+)`)
 	fbPageID = regexp.MustCompile(`"video_id":"(\d+)"`)
+	// IDs end up in the output file name, so only digits are accepted.
+	fbNumericID = regexp.MustCompile(`^\d+$`)
 	// og:description is the post text; og:title prefixes it with view counts.
 	fbOGTitle = []*regexp.Regexp{
 		regexp.MustCompile(`<meta property="og:description" content="([^"]*)"`),
@@ -80,7 +82,7 @@ func fbVideoID(final *url.URL, page string) string {
 	if m := fbPathID.FindStringSubmatch(final.Path); m != nil {
 		return m[1]
 	}
-	if v := final.Query().Get("v"); v != "" {
+	if v := final.Query().Get("v"); fbNumericID.MatchString(v) {
 		return v
 	}
 	if m := fbPageID.FindStringSubmatch(page); m != nil {
