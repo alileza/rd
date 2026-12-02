@@ -1,6 +1,9 @@
 package extractor
 
-import "testing"
+import (
+	"net/url"
+	"testing"
+)
 
 func TestJSONStringNear(t *testing.T) {
 	page := `{"video":{"id":"111","browser_native_hd_url":"https:\/\/cdn\/a.mp4?x=1%3D"}}` +
@@ -22,5 +25,24 @@ func TestJSONStringNear(t *testing.T) {
 	}
 	if got := jsonStringNear(page, "playable_url", "111"); got != "" {
 		t.Errorf("missing key: got %q", got)
+	}
+}
+
+func TestFBVideoID(t *testing.T) {
+	tests := []struct {
+		url, page, want string
+	}{
+		{"https://www.facebook.com/reel/1234567890", "", "1234567890"},
+		{"https://www.facebook.com/watch/?v=10155529876156509", "", "10155529876156509"},
+		{"https://www.facebook.com/watch/?v=98765", `"video_id":"111"`, "98765"},
+		// The ID becomes the file name, so anything but digits is ignored.
+		{"https://www.facebook.com/watch/?v=../../tmp/evil", `"video_id":"222"`, "222"},
+		{"https://www.facebook.com/watch/?v=abc/def", "", "unknown"},
+	}
+	for _, tt := range tests {
+		u, _ := url.Parse(tt.url)
+		if got := fbVideoID(u, tt.page); got != tt.want {
+			t.Errorf("%s: got %q, want %q", tt.url, got, tt.want)
+		}
 	}
 }

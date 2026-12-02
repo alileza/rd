@@ -35,6 +35,7 @@ var (
 
 type igPost struct {
 	Code          string           `json:"code"`
+	HasAudio      *bool            `json:"has_audio"`
 	VideoVersions []igVideoVersion `json:"video_versions"`
 	CarouselMedia []igPost         `json:"carousel_media"`
 	Caption       *struct {
@@ -74,7 +75,7 @@ func (instagram) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Medi
 		return nil, errors.New("no post data on the page: the post may be private, deleted or age-restricted")
 	}
 
-	v := igBestVideo(post)
+	item, v := igBestVideoItem(post)
 	if v == nil {
 		return nil, errors.New("no video in the post")
 	}
@@ -90,6 +91,7 @@ func (instagram) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Medi
 		Ext:     "mp4",
 		Quality: igQuality(v),
 		Headers: map[string]string{"Referer": "https://www.instagram.com/"},
+		NoAudio: item.HasAudio != nil && !*item.HasAudio,
 	}, nil
 }
 
@@ -157,15 +159,22 @@ func igFindObject(v any, code string) map[string]any {
 // igBestVideo returns the first (best) version of the post's video, or of the
 // first video in a carousel.
 func igBestVideo(p *igPost) *igVideoVersion {
+	_, v := igBestVideoItem(p)
+	return v
+}
+
+// igBestVideoItem is igBestVideo that also returns the post or carousel item
+// the video belongs to, which carries its has_audio flag.
+func igBestVideoItem(p *igPost) (*igPost, *igVideoVersion) {
 	if len(p.VideoVersions) > 0 {
-		return &p.VideoVersions[0]
+		return p, &p.VideoVersions[0]
 	}
 	for i := range p.CarouselMedia {
-		if v := igBestVideo(&p.CarouselMedia[i]); v != nil {
-			return v
+		if item, v := igBestVideoItem(&p.CarouselMedia[i]); v != nil {
+			return item, v
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // igQuality uses the version's size when the page has it, else the encoding

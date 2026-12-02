@@ -62,4 +62,36 @@ func TestIGBestVideoCarousel(t *testing.T) {
 	if igBestVideo(&igPost{CarouselMedia: []igPost{{}}}) != nil {
 		t.Error("photos only: want nil")
 	}
+
+	// The has_audio flag comes from the carousel item, not the post.
+	no := false
+	item, _ := igBestVideoItem(&igPost{CarouselMedia: []igPost{
+		{VideoVersions: []igVideoVersion{{URL: "x"}}, HasAudio: &no},
+	}})
+	if item == nil || item.HasAudio == nil || *item.HasAudio {
+		t.Errorf("carousel item has_audio: got %+v", item)
+	}
+}
+
+func TestIGHasAudio(t *testing.T) {
+	wrap := func(post string) string {
+		return `<script type="application/json" data-sjs>{"media":` + post + `}</script>`
+	}
+	tests := []struct {
+		post   string
+		silent bool
+	}{
+		{`{"code":"A","media_type":2,"has_audio":false,"video_versions":[{"url":"u"}]}`, true},
+		{`{"code":"A","media_type":2,"has_audio":true,"video_versions":[{"url":"u"}]}`, false},
+		{`{"code":"A","media_type":2,"video_versions":[{"url":"u"}]}`, false},
+	}
+	for _, tt := range tests {
+		p := igFindPost(wrap(tt.post), "A")
+		if p == nil {
+			t.Fatalf("%s: post not found", tt.post)
+		}
+		if got := p.HasAudio != nil && !*p.HasAudio; got != tt.silent {
+			t.Errorf("%s: silent = %v, want %v", tt.post, got, tt.silent)
+		}
+	}
 }

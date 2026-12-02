@@ -42,6 +42,9 @@ type Media struct {
 	// Note, if set, tells the user why the video is in a lower quality than
 	// they might expect.
 	Note string
+	// NoAudio is set when the site says the video has no sound, so an
+	// audio-only download can fail early with a clear message.
+	NoAudio bool
 }
 
 // Filename is the default local file name for the media saved as ext.
