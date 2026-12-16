@@ -33,7 +33,8 @@ type Media struct {
 	// VideoURL is set, always together with AudioURL, when it beats the quality
 	// of URL; muxing the two needs ffmpeg, and URL is the fallback without it.
 	// AudioURL alone is set when the site has an audio stream, which is all an
-	// audio-only download needs. Either URL or VideoURL is set.
+	// audio-only download needs. Either URL or VideoURL is set, unless
+	// Unreachable is.
 	VideoURL     string
 	VideoQuality string
 	AudioURL     string
@@ -45,6 +46,10 @@ type Media struct {
 	// NoAudio is set when the site says the video has no sound, so an
 	// audio-only download can fail early with a clear message.
 	NoAudio bool
+	// Unreachable, if set, says why rd can't download the media itself even
+	// though the site serves it. No URLs are set then; the CLI hands such links
+	// to yt-dlp.
+	Unreachable string
 }
 
 // Filename is the default local file name for the media saved as ext.

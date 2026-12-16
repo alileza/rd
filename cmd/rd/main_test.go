@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -50,5 +51,39 @@ func TestConvertAudio(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Errorf("silent clip: %s should not exist", out)
+	}
+}
+
+func TestYTDLPArgs(t *testing.T) {
+	const u = "https://www.youtube.com/watch?v=6oGTp_HJxfc"
+	tests := []struct {
+		name, dest, format string
+		ffmpeg, printURL   bool
+		final              string
+		want               []string
+	}{
+		{"video", "out/youtube-x.mp4", "mp4", true, false, "out/youtube-x.mp4", []string{
+			"--no-playlist", "-f", "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[ext=mp4]", "--merge-output-format", "mp4",
+			"--quiet", "--progress", "-o", "out/youtube-x.%(ext)s", "--", u}},
+		{"video without ffmpeg", "clip.mp4", "mp4", false, false, "clip.mp4", []string{
+			"--no-playlist", "-f", "b[ext=mp4]", "--quiet", "--progress", "-o", "clip.%(ext)s", "--", u}},
+		{"mp3, upper-case extension, % in name", "100% Song.MP3", "mp3", true, false, "100% Song.mp3", []string{
+			"--no-playlist", "-f", "ba[acodec^=mp4a]/ba", "-x", "--audio-format", "mp3", "--audio-quality", "2",
+			"--quiet", "--progress", "-o", "100%% Song.%(ext)s", "--", u}},
+		{"m4a", "song.m4a", "m4a", true, false, "song.m4a", []string{
+			"--no-playlist", "-f", "ba[acodec^=mp4a]", "-x", "--audio-format", "m4a",
+			"--quiet", "--progress", "-o", "song.%(ext)s", "--", u}},
+		{"print URLs", "youtube-x.mp4", "mp4", true, true, "youtube-x.mp4", []string{
+			"--no-playlist", "-f", "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[ext=mp4]", "--merge-output-format", "mp4",
+			"--get-url", "--", u}},
+	}
+	for _, tt := range tests {
+		final, args := ytdlpArgs(u, tt.dest, tt.format, tt.ffmpeg, tt.printURL)
+		if final != tt.final {
+			t.Errorf("%s: final %q, want %q", tt.name, final, tt.final)
+		}
+		if !slices.Equal(args, tt.want) {
+			t.Errorf("%s:\n got  %q\n want %q", tt.name, args, tt.want)
+		}
 	}
 }

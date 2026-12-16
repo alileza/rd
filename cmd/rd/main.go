@@ -90,6 +90,15 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 		return fmt.Errorf("%s: %w", ex.Name(), err)
 	}
 
+	dest := out
+	if !toFile {
+		dest = filepath.Join(out, m.Filename(format))
+	}
+
+	if m.Unreachable != "" {
+		return handOff(ctx, rawURL, m, dest, format, ffmpeg != "", printURL)
+	}
+
 	if audio && m.NoAudio && !printURL {
 		return fmt.Errorf("this %s video has no audio track", m.Site)
 	}
@@ -114,10 +123,6 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 		return nil
 	}
 
-	dest := out
-	if !toFile {
-		dest = filepath.Join(out, m.Filename(format))
-	}
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return err
 	}
@@ -164,6 +169,64 @@ func run(ctx context.Context, rawURL, out string, audioOnly, printURL bool) erro
 	}
 	fmt.Println(dest)
 	return nil
+}
+
+// handOff has yt-dlp download m, which rd can't reach itself, to dest in
+// format, or print its media URLs.
+func handOff(ctx context.Context, rawURL string, m *extractor.Media, dest, format string, ffmpeg, printURL bool) error {
+	ytdlp, err := exec.LookPath("yt-dlp")
+	if err != nil {
+		return fmt.Errorf("%s: %s; install yt-dlp (https://github.com/yt-dlp/yt-dlp) and rd will hand it such videos", m.Site, m.Unreachable)
+	}
+	final, args := ytdlpArgs(rawURL, dest, format, ffmpeg, printURL)
+	cmd := exec.CommandContext(ctx, ytdlp, args...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	if !printURL {
+		if m.Title != "" {
+			fmt.Fprintf(os.Stderr, "%s %s: %s\n", m.Site, m.ID, m.Title)
+		} else {
+			fmt.Fprintf(os.Stderr, "%s %s\n", m.Site, m.ID)
+		}
+		fmt.Fprintf(os.Stderr, "  %s, so yt-dlp downloads it\n", m.Unreachable)
+		// yt-dlp writes its progress to stdout; rd's stdout is the saved path.
+		cmd.Stdout = os.Stderr
+	}
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("yt-dlp: %w", err)
+	}
+	if !printURL {
+		fmt.Println(final)
+	}
+	return nil
+}
+
+// ytdlpArgs returns the yt-dlp arguments that save rawURL the way rd would:
+// H.264 + AAC video, or MP3 or M4A audio. dest gives the file name; yt-dlp
+// writes it with a lower-case extension, so final is the path it ends up at.
+// With printURL, yt-dlp prints the media URL(s) instead, like rd -url.
+func ytdlpArgs(rawURL, dest, format string, ffmpeg, printURL bool) (final string, args []string) {
+	args = []string{"--no-playlist"}
+	switch {
+	case format == "mp3":
+		args = append(args, "-f", "ba[acodec^=mp4a]/ba", "-x", "--audio-format", "mp3", "--audio-quality", "2")
+	case format == "m4a":
+		args = append(args, "-f", "ba[acodec^=mp4a]", "-x", "--audio-format", "m4a")
+	case ffmpeg:
+		args = append(args, "-f", "bv*[vcodec^=avc1]+ba[acodec^=mp4a]/b[ext=mp4]", "--merge-output-format", "mp4")
+	default:
+		// Merging separate streams needs ffmpeg.
+		args = append(args, "-f", "b[ext=mp4]")
+	}
+	base := strings.TrimSuffix(dest, filepath.Ext(dest))
+	final = base + "." + format
+	if printURL {
+		args = append(args, "--get-url")
+	} else {
+		// -o is a template: escape % and let yt-dlp fill in the extension, which
+		// changes as it merges or converts.
+		args = append(args, "--quiet", "--progress", "-o", strings.ReplaceAll(base, "%", "%%")+".%(ext)s")
+	}
+	return final, append(args, "--", rawURL)
 }
 
 type input struct{ label, url string }

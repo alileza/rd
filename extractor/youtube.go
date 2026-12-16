@@ -108,7 +108,10 @@ func (youtube) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Media,
 		}
 	}
 	if m.URL == "" && m.VideoURL == "" {
-		return nil, errors.New("YouTube only serves this video to signed-in or browser clients")
+		// No progressive stream to fall back to. yt-dlp, which solves YouTube's
+		// JavaScript challenges, can still get these.
+		return &Media{Site: m.Site, ID: id, Title: m.Title, Ext: "mp4",
+			Unreachable: "YouTube cuts off every stream of this video after the first MiB for clients without a PO token, which rd can't make"}, nil
 	}
 	if video != nil && prog != nil && ytRes(video) > ytRes(prog) && m.VideoURL == "" {
 		m.Note = fmt.Sprintf("YouTube cuts off this video's %s stream for rd, so it's %s", ytQuality(video), m.Quality)
