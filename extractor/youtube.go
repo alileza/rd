@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -14,10 +15,13 @@ import (
 
 // youtube handles videos and Shorts (youtube.com/watch?v=..., /shorts/...,
 // /live/..., /embed/..., youtu.be/...). It asks the InnerTube player API as the
-// Android app, whose stream URLs need no signature deciphering or PO token.
+// Apple Vision Pro app, whose stream URLs need no signature deciphering, PO
+// token or JavaScript, then as the Android app if that fails. These are the
+// clients yt-dlp uses when it has no JavaScript runtime.
 //
-// The only progressive (video + audio) stream is 360p. Higher qualities come as
-// separate H.264 video and AAC audio streams, in Media.VideoURL and AudioURL.
+// Higher qualities come as separate H.264 video and AAC audio streams, in
+// Media.VideoURL and AudioURL. The Android app also gets a 360p progressive
+// (video + audio) stream; the Vision Pro app gets none.
 type youtube struct{}
 
 func init() { register(youtube{}) }
@@ -28,11 +32,35 @@ func (youtube) Match(u *url.URL) bool {
 	return hostIs(u, "youtube.com", "youtu.be", "youtube-nocookie.com")
 }
 
-const (
-	ytPlayerURL     = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
-	ytClientVersion = "20.10.38"
-	ytUserAgent     = "com.google.android.youtube/" + ytClientVersion + " (Linux; U; Android 14) gzip"
-)
+const ytPlayerURL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
+
+// ytClient is an InnerTube client rd poses as: the context.client fields of
+// the player request, and its X-YouTube-Client-Name number.
+type ytClient struct {
+	id      string
+	context map[string]any
+}
+
+// ytClients are tried in order, as in yt-dlp's INNERTUBE_CLIENTS.
+var ytClients = []ytClient{
+	{"101", map[string]any{
+		"clientName":    "VISIONOS",
+		"clientVersion": "1.02",
+		"deviceMake":    "Apple",
+		"deviceModel":   "RealityDevice17,1",
+		"userAgent":     "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+		"osName":        "visionOS",
+		"osVersion":     "26.5.23O471",
+	}},
+	{"3", map[string]any{
+		"clientName":        "ANDROID",
+		"clientVersion":     "20.10.38",
+		"userAgent":         "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+		"androidSdkVersion": 34,
+		"osName":            "Android",
+		"osVersion":         "14",
+	}},
+}
 
 var (
 	ytID     = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
@@ -40,6 +68,9 @@ var (
 )
 
 type ytPlayer struct {
+	ResponseContext struct {
+		VisitorData string `json:"visitorData"`
+	} `json:"responseContext"`
 	PlayabilityStatus struct {
 		Status string `json:"status"`
 		Reason string `json:"reason"`
@@ -77,9 +108,50 @@ func (youtube) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Media,
 		return nil, errors.New("no video ID in the URL")
 	}
 
-	p, err := ytFetchPlayer(ctx, c, id)
+	var unreachable *Media
+	var firstErr error
+	for i, cl := range ytClients {
+		m, err := ytExtract(ctx, c, id, cl)
+		switch {
+		case err != nil:
+			if firstErr == nil {
+				firstErr = err
+			}
+		case m.Unreachable == "":
+			// Without ffmpeg, rd needs a single file with video and audio,
+			// which only some clients get. Take a later client's for that.
+			for _, next := range ytClients[i+1:] {
+				if m.URL != "" {
+					break
+				}
+				if n, err := ytExtract(ctx, c, id, next); err == nil && n.URL != "" {
+					m.URL, m.Quality = n.URL, n.Quality
+				}
+			}
+			return m, nil
+		case unreachable == nil:
+			unreachable = m
+		}
+	}
+	if unreachable != nil {
+		return unreachable, nil
+	}
+	return nil, firstErr
+}
+
+// ytExtract gets id's streams as client cl.
+func ytExtract(ctx context.Context, c *http.Client, id string, cl ytClient) (*Media, error) {
+	p, err := ytFetchPlayer(ctx, c, id, cl, "")
 	if err != nil {
 		return nil, err
+	}
+	// Without a visitor ID, YouTube asks some clients to sign in to prove
+	// they're not a bot, and hands out an ID in the same answer. Asking again
+	// with it passes.
+	if p.PlayabilityStatus.Status == "LOGIN_REQUIRED" && p.ResponseContext.VisitorData != "" {
+		if p, err = ytFetchPlayer(ctx, c, id, cl, p.ResponseContext.VisitorData); err != nil {
+			return nil, err
+		}
 	}
 	if s := p.PlayabilityStatus; s.Status != "OK" {
 		if s.Reason == "" {
@@ -97,10 +169,10 @@ func (youtube) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Media,
 		m.URL, m.Quality = prog.URL, ytQuality(prog)
 	}
 
-	// Some videos serve only the first part of their separate streams to
-	// clients without a PO token, which rd can't make, and answer 403 after
-	// that. Their progressive stream still downloads in full, so fall back to
-	// it when the end of a separate stream is out of reach.
+	// For some clients, some videos serve only the first part of their
+	// separate streams without a PO token, which rd can't make, and answer 403
+	// after that. Their progressive stream still downloads in full, so fall
+	// back to it when the end of a separate stream is out of reach.
 	if audio != nil && ytReachesEnd(ctx, c, audio) {
 		m.AudioURL = audio.URL
 		if video != nil && (prog == nil || ytRes(video) > ytRes(prog)) && ytReachesEnd(ctx, c, video) {
@@ -108,8 +180,9 @@ func (youtube) Extract(ctx context.Context, c *http.Client, u *url.URL) (*Media,
 		}
 	}
 	if m.URL == "" && m.VideoURL == "" {
-		// No progressive stream to fall back to. yt-dlp, which solves YouTube's
-		// JavaScript challenges, can still get these.
+		// Nothing to fall back to. The next client may fare better, and
+		// yt-dlp, which solves YouTube's JavaScript challenges, can still get
+		// these.
 		return &Media{Site: m.Site, ID: id, Title: m.Title, Ext: "mp4",
 			Unreachable: "YouTube cuts off every stream of this video after the first MiB for clients without a PO token, which rd can't make"}, nil
 	}
@@ -156,20 +229,15 @@ func ytVideoID(u *url.URL) string {
 	return id
 }
 
-func ytFetchPlayer(ctx context.Context, c *http.Client, id string) (*ytPlayer, error) {
+func ytFetchPlayer(ctx context.Context, c *http.Client, id string, cl ytClient, visitorData string) (*ytPlayer, error) {
+	client := map[string]any{"hl": "en", "gl": "US"}
+	maps.Copy(client, cl.context)
+	if visitorData != "" {
+		client["visitorData"] = visitorData
+	}
 	body, err := json.Marshal(map[string]any{
-		"videoId": id,
-		"context": map[string]any{
-			"client": map[string]any{
-				"clientName":        "ANDROID",
-				"clientVersion":     ytClientVersion,
-				"androidSdkVersion": 34,
-				"osName":            "Android",
-				"osVersion":         "14",
-				"hl":                "en",
-				"gl":                "US",
-			},
-		},
+		"videoId":        id,
+		"context":        map[string]any{"client": client},
 		"contentCheckOk": true,
 		"racyCheckOk":    true,
 	})
@@ -181,9 +249,12 @@ func ytFetchPlayer(ctx context.Context, c *http.Client, id string) (*ytPlayer, e
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", ytUserAgent)
-	req.Header.Set("X-YouTube-Client-Name", "3")
-	req.Header.Set("X-YouTube-Client-Version", ytClientVersion)
+	req.Header.Set("User-Agent", cl.context["userAgent"].(string))
+	req.Header.Set("X-YouTube-Client-Name", cl.id)
+	req.Header.Set("X-YouTube-Client-Version", cl.context["clientVersion"].(string))
+	if visitorData != "" {
+		req.Header.Set("X-Goog-Visitor-Id", visitorData)
+	}
 
 	resp, err := c.Do(req)
 	if err != nil {
