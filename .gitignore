@@ -1,2 +1,4 @@
-/rd
+/zig-out/
+/.zig-cache/
 *.part
+.DS_Store

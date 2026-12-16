@@ -12,20 +12,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: mlugg/setup-zig@v2
         with:
-          go-version-file: go.mod
-      - run: go test ./...
+          version: 0.17.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: zig build test --summary all
       - name: Build
         run: |
           mkdir dist
           for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64; do
             os=${target%/*} arch=${target#*/}
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" \
-              -o "dist/rd_${os}_${arch}" ./cmd/rd
+            case $arch in amd64) zarch=x86_64 ;; arm64) zarch=aarch64 ;; esac
+            case $os in darwin) zos=macos ;; linux) zos=linux ;; esac
+            zig build -Dtarget=$zarch-$zos -Doptimize=ReleaseSafe -Dstrip=true \
+              -Dversion="$GITHUB_REF_NAME" --prefix "build/${os}_${arch}"
+            cp "build/${os}_${arch}/bin/rd" "dist/rd_${os}_${arch}"
           done
           cd dist && sha256sum rd_* > checksums.txt
+      - name: Smoke test
+        run: dist/rd_linux_amd64 -version | grep -Fx "rd $GITHUB_REF_NAME"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

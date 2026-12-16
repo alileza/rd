@@ -1,0 +1,12 @@
+.{
+    .name = .rd,
+    .version = "0.3.0",
+    .fingerprint = 0x160facca9547f513,
+    .minimum_zig_version = "0.17.0",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+    },
+}
